@@ -6,5 +6,11 @@
     "persistence": 0.5,
     "lacunarity": 2.0,
     "world_size": 1000.0,
-    "height_scale": 100.0
+    "height_scale": 100.0,
+    "base_amplitude": 0.3,
+    "mountain_coverage": 0.35,
+    "mountain_height": 0.5,
+    "mountain_scale": 80.0,
+    "mask_scale": 160.0,
+    "mask_softness": 0.08
 }

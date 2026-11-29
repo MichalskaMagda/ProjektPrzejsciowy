@@ -29,7 +29,7 @@ def check_validation_rejects_bad_data(config):
     with_nan[0, 0] = np.nan
     cases = {
         "NaN": with_nan,
-        "out of range": good * 2.0,
+        "out of range": good + 1.0, # bo przestal wykrywac gdy <0.5 (bo <0.5 * 2 dalej na [0;1])
         "wrong dtype": good.astype(np.float64),
         "wrong shape": good[:-1, :],
     }

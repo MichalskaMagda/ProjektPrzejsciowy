@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 
@@ -20,6 +20,12 @@ class TerrainConfig:
     lacunarity: float = 2.0
     world_size: float = 1000.0
     height_scale: float = 100.0
+    base_amplitude: float = 0.3
+    mountain_coverage: float = 0.35
+    mountain_height: float = 0.5
+    mountain_scale: float = 80.0
+    mask_scale: float = 160.0
+    mask_softness: float = 0.08
 
     def __post_init__(self):
         if self.size < 2:
@@ -34,6 +40,18 @@ class TerrainConfig:
             raise ValueError("lacunarity must be >= 1")
         if self.world_size <= 0 or self.height_scale <= 0:
             raise ValueError("world_size and height_scale must be > 0")
+        if not 0 < self.base_amplitude <= 1:
+            raise ValueError("base_amplitude must be in (0, 1]")
+        if not 0 <= self.mountain_coverage <= 1:
+            raise ValueError("mountain_coverage must be in [0, 1]")
+        if not 0 <= self.mountain_height <= 1:
+            raise ValueError("mountain_height must be in [0, 1]")
+        if self.base_amplitude + self.mountain_height > 1 + 1e-9:
+            raise ValueError("base_amplitude + mountain_height must be <= 1")
+        if self.mountain_scale <= 0 or self.mask_scale <= 0:
+            raise ValueError("mountain_scale and mask_scale must be > 0")
+        if self.mask_softness <= 0:
+            raise ValueError("mask_softness must be > 0")
 
     @classmethod
     def from_json(cls, path):
@@ -41,4 +59,5 @@ class TerrainConfig:
         return cls(**data)
 
     def to_dict(self):
+        """plain dict (json metadata)"""
         return asdict(self)

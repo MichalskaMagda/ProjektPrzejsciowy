@@ -23,7 +23,7 @@ def build_metadata(config: TerrainConfig) -> dict:
             "units": "world units",
         },
         "seed": config.seed,
-        "generator": "fbm_perlin",
+        "generator": "fbm_base_with_ridged_mountain_mask",
         "config": config.to_dict(),
         "coordinate_system": {
             "array_index": "heightmap[row, col]",
