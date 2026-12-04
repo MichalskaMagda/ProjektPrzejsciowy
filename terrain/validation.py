@@ -14,3 +14,5 @@ def validate_heightmap(heightmap: np.ndarray, config: TerrainConfig) -> None:
         raise ValueError("heightmap contains NaN or inf")
     if heightmap.min() < 0.0 or heightmap.max() > 1.0:
         raise ValueError("heightmap values must be in [0, 1]")
+
+    # todo validate analysis map functions

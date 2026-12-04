@@ -1,0 +1,6 @@
+{
+    "water_level": 0.05,
+    "flat_max_slope": 5.0,
+    "gentle_max_slope": 15.0,
+    "steep_max_slope": 30.0
+}
