@@ -10,11 +10,29 @@ from terrain.config import TerrainConfig
 FORMAT_VERSION = 2
 
 
-def build_metadata(config: TerrainConfig, analysis: AnalysisConfig) -> dict:
-    """Export of generated terrain data to .npy, png and terrain.json. Added other maps derived from the heightmap.
-    # przetestuje import tez do godot
-    """
+def build_metadata(config: TerrainConfig, analysis: AnalysisConfig, map_names=()) -> dict:
+    """Export of generated terrain data to .npy, png and terrain.json."""
     shape = [config.size, config.size]
+    optional_files = {
+        "rivers_map": {
+            "dtype": "uint8",
+            "shape": shape,
+            "value_range": [0, 1],
+            "description": "1 = river cell, 0 = other terrain",
+        },
+        "vegetation_map": {
+            "dtype": "float32",
+            "shape": shape,
+            "value_range": [0.0, 1.0],
+            "description": "vegetation density per cell",
+        },
+        "routes_map": {
+            "dtype": "uint8",
+            "shape": shape,
+            "value_range": [0, 1],
+            "description": "1 = cell used by at least one planned A* route",
+        },
+    }
     return {
         "format_version": FORMAT_VERSION,
         "resolution": config.size,
@@ -67,6 +85,11 @@ def build_metadata(config: TerrainConfig, analysis: AnalysisConfig) -> dict:
                 "value_range": [0.0, 1.0],
                 "description": "1 = ideal for building, 0 = not buildable; water is 0",
             },
+            **{
+                f"{name}.npy": metadata
+                for name, metadata in optional_files.items()
+                if name in map_names
+            },
         },
     }
 
@@ -83,7 +106,7 @@ def export_terrain(heightmap, config: TerrainConfig, analysis: AnalysisConfig, m
     preview = np.round(heightmap * 255).astype(np.uint8)
     Image.fromarray(preview).save(output_dir / "heightmap.png")
 
-    metadata = build_metadata(config, analysis)
+    metadata = build_metadata(config, analysis, maps.keys())
     (output_dir / "terrain.json").write_text(
         json.dumps(metadata, indent=2), encoding="utf-8"
     )
