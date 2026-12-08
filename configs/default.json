@@ -12,5 +12,11 @@
     "mountain_height": 0.5,
     "mountain_scale": 80.0,
     "mask_scale": 160.0,
-    "mask_softness": 0.08
+    "mask_softness": 0.08,
+    "vegetation_scale": 80.0,
+    "vegetation_density": 0.5,
+    "vegetation_max_slope": 30.0,
+    "river_sources": 5,
+    "river_min_height": 0.45,
+    "river_width": 1
 }

@@ -26,6 +26,14 @@ class TerrainConfig:
     mountain_scale: float = 80.0
     mask_scale: float = 160.0
     mask_softness: float = 0.08
+    # vegetation
+    vegetation_scale: float = 80.0
+    vegetation_density: float = 0.5
+    vegetation_max_slope: float = 30.0
+    # rivers
+    river_sources: int = 5
+    river_min_height: float = 0.45
+    river_width: int = 1
 
     def __post_init__(self):
         if self.size < 2:
@@ -52,6 +60,18 @@ class TerrainConfig:
             raise ValueError("mountain_scale and mask_scale must be > 0")
         if self.mask_softness <= 0:
             raise ValueError("mask_softness must be > 0")
+        if self.vegetation_scale <= 0:
+            raise ValueError("vegetation_scale must be > 0")
+        if not 0 <= self.vegetation_density <= 1:
+            raise ValueError("vegetation_density must be in [0, 1]")
+        if not 0 < self.vegetation_max_slope <= 90:
+            raise ValueError("vegetation_max_slope must be in (0, 90]")
+        if self.river_sources < 0:
+            raise ValueError("river_sources must be >= 0")
+        if not 0 <= self.river_min_height <= 1:
+            raise ValueError("river_min_height must be in [0, 1]")
+        if self.river_width < 0:
+            raise ValueError("river_width must be >= 0")
 
     @classmethod
     def from_json(cls, path):

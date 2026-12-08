@@ -1,0 +1,7 @@
+{
+    "mountain_coverage": 0.3, 
+    "mountain_height": 0.35, 
+    "vegetation_density": 0.5, 
+    "river_sources": 10, 
+    "river_min_height": 0.4
+}

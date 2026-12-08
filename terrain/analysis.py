@@ -23,19 +23,31 @@ class AnalysisConfig:
     """
     Attributes:
         water_level: threshold (0-1).
-
+        water_optimal_dist: distance from water (in cells) at which the water bonus peaks.
+        water_bonus_weight: weight of the proximity-to-water bonus in suitability (0-1).
+        neighborhood_radius: radius (cells) of the averaging window for city-sized
+            patches; window size is 2 * radius + 1 (0 = no averaging).
     """
 
     water_level: float = 0.05
     flat_max_slope: float = 5.0
     gentle_max_slope: float = 15.0
     steep_max_slope: float = 30.0
+    water_optimal_dist: float = 8.0
+    water_bonus_weight: float = 0.2
+    neighborhood_radius: int = 2
 
     def __post_init__(self):
         if not 0.0 <= self.water_level < 1.0:
             raise ValueError("water_level must be in [0, 1)")
         if not 0.0 < self.flat_max_slope < self.gentle_max_slope < self.steep_max_slope < 90.0:
             raise ValueError("slope thresholds must satisfy 0 < flat < gentle < steep < 90")
+        if self.water_optimal_dist <= 0:
+            raise ValueError("water_optimal_dist must be > 0")
+        if not 0.0 <= self.water_bonus_weight <= 1.0:
+            raise ValueError("water_bonus_weight must be in [0, 1]")
+        if self.neighborhood_radius < 0:
+            raise ValueError("neighborhood_radius must be >= 0")
 
     @classmethod
     def from_json(cls, path):
