@@ -19,18 +19,24 @@ def route_cost(
     vegetation_map,
     analysis,
     config,
+    routes_map=None,
 ):
     dr = to_cell[0] - from_cell[0]
     dc = to_cell[1] - from_cell[1]
     distance = float(np.hypot(dr, dc))
     row, col = to_cell
 
-    if heightmap[row, col] < analysis.water_level or rivers_map[row, col] > 0:
+    if heightmap[row, col] < analysis.water_level:
         return None
 
-    slope_penalty = float(np.clip(slope_map[row, col] / 45.0, 0.0, 3.0))
+    slope_penalty = float(np.clip(slope_map[row, col] / 25.0, 0.0, 3.0))
     vegetation_penalty = float(vegetation_map[row, col])
-    return distance * (1.0 + slope_penalty + 1.5 * vegetation_penalty)
+    terrain_cost = distance * (1.0 + slope_penalty + 1.5 * vegetation_penalty)
+    if rivers_map[row, col] > 0:
+        terrain_cost *= 5.0
+    if routes_map is not None and routes_map[row, col] > 0:
+        terrain_cost *= 0.75
+    return terrain_cost
 
 
 def plan_route(
@@ -42,6 +48,7 @@ def plan_route(
     vegetation_map,
     analysis,
     config,
+    routes_map=None,
 ):
     start = (int(start[0]), int(start[1]))
     goal = (int(goal[0]), int(goal[1]))
@@ -81,6 +88,7 @@ def plan_route(
                     vegetation_map,
                     analysis,
                     config,
+                    routes_map,
                 )
                 if step_cost is None:
                     continue
@@ -117,7 +125,7 @@ def plan_nearest_neighbour_routes(
     if not sites:
         return [], np.zeros(heightmap.shape, dtype=np.uint8)
 
-    remaining = [site for site in sites if site["kind"] == "small"]
+    remaining = [site for site in sites if site["id"] != start["id"]]
     if not remaining:
         return [], np.zeros(heightmap.shape, dtype=np.uint8)
 
@@ -149,8 +157,118 @@ def plan_nearest_neighbour_routes(
                 "to": next_site["id"],
                 "cost": cost,
                 "length": len(path),
+                "river_crossings": sum(
+                    1
+                    for row, col in path
+                    if rivers_map[row, col] > 0
+                ),
                 "path": [[row, col] for row, col in path],
             })
         start = next_site
 
     return routes, routes_map
+
+
+def plan_pairwise_routes(
+    sites,
+    heightmap,
+    slope_map,
+    rivers_map,
+    vegetation_map,
+    analysis,
+    config,
+    direct_cost_factor=1.34,
+):
+    routes_map = np.zeros(heightmap.shape, dtype=np.uint8)
+    if len(sites) < 2:
+        return [], routes_map
+
+    direct = []
+    for i, start in enumerate(sites):
+        for goal in sites[i + 1:]:
+            path, cost = plan_route(
+                (start["row"], start["col"]),
+                (goal["row"], goal["col"]),
+                heightmap,
+                slope_map,
+                rivers_map,
+                vegetation_map,
+                analysis,
+                config,
+            )
+            if path:
+                direct.append({
+                    "from": start["id"],
+                    "to": goal["id"],
+                    "cost": cost,
+                    "length": len(path),
+                    "river_crossings": sum(
+                        1 for row, col in path if rivers_map[row, col] > 0
+                    ),
+                    "path": [[row, col] for row, col in path],
+                })
+
+    direct.sort(key=lambda route: route["cost"])
+    kept = []
+    city_cost = {
+        site["id"]: {}
+        for site in sites
+    }
+
+    for route in direct:
+        start_id = route["from"]
+        goal_id = route["to"]
+        start = next(site for site in sites if site["id"] == start_id)
+        goal = next(site for site in sites if site["id"] == goal_id)
+        reusable_path, reusable_cost = plan_route(
+            (start["row"], start["col"]),
+            (goal["row"], goal["col"]),
+            heightmap,
+            slope_map,
+            rivers_map,
+            vegetation_map,
+            analysis,
+            config,
+            routes_map,
+        )
+        if reusable_path:
+            route = {
+                **route,
+                "cost": reusable_cost,
+                "length": len(reusable_path),
+                "river_crossings": sum(
+                    1 for row, col in reusable_path
+                    if rivers_map[row, col] > 0
+                ),
+                "path": [[row, col] for row, col in reusable_path],
+            }
+        via_cost = float("inf")
+        via_city = None
+        for site in sites:
+            middle_id = site["id"]
+            if middle_id in (start_id, goal_id):
+                continue
+            first = city_cost[start_id].get(middle_id)
+            second = city_cost[middle_id].get(goal_id)
+            if first is not None and second is not None:
+                candidate = first + second
+                if candidate < via_cost:
+                    via_cost = candidate
+                    via_city = middle_id
+
+        if via_cost <= route["cost"] * direct_cost_factor:
+            continue
+
+        kept.append({**route, "via": via_city})
+        city_cost[start_id][goal_id] = route["cost"]
+        city_cost[goal_id][start_id] = route["cost"]
+        for row, col in route["path"]:
+            routes_map[row, col] = 1
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    rr = row + dr
+                    cc = col + dc
+                    if 0 <= rr < heightmap.shape[0] and 0 <= cc < heightmap.shape[1]:
+                        routes_map[rr, cc] = 1
+
+    return kept, routes_map

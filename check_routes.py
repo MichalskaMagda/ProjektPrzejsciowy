@@ -4,8 +4,12 @@ from terrain.analysis import AnalysisConfig, analyze_terrain
 from terrain.config import TerrainConfig
 from terrain.generator import generate_heightmap
 from terrain.hydrology import generate_rivers
-from terrain.routing import plan_route
-from terrain.suitability import SettlementConfig, select_sites
+from terrain.routing import (
+    plan_pairwise_routes,
+    plan_route,
+    route_cost,
+)
+from terrain.suitability import SettlementConfig, select_sites, select_sites_genetic
 from terrain.vegetation import generate_vegetation
 
 
@@ -43,21 +47,49 @@ assert path[-1] == goal
 assert cost >= 0.0
 assert np.isfinite(cost)
 
-blocked_rivers = np.ones_like(maps["rivers_map"], dtype=np.uint8)
-blocked_rivers[0, :] = 0
-blocked_rivers[:, 0] = 0
-blocked_path, blocked_cost = plan_route(
+river_map = np.zeros_like(maps["rivers_map"], dtype=np.uint8)
+river_map[start] = 1
+river_map[goal] = 1
+river_path, river_cost = plan_route(
     start,
     goal,
     heightmap,
     maps["slope_map"],
-    blocked_rivers,
+    river_map,
     empty_vegetation,
     analysis,
     config,
 )
-assert blocked_path == []
-assert blocked_cost == float("inf")
+assert river_path
+assert river_cost >= cost
+
+synthetic_height = np.full((3, 3), 0.5, dtype=np.float32)
+synthetic_slope = np.zeros((3, 3), dtype=np.float32)
+synthetic_empty = np.zeros((3, 3), dtype=np.uint8)
+synthetic_vegetation = np.zeros((3, 3), dtype=np.float32)
+base_cost = route_cost(
+    (1, 1),
+    (1, 2),
+    synthetic_height,
+    synthetic_slope,
+    synthetic_empty,
+    synthetic_vegetation,
+    analysis,
+    config,
+)
+river_one = np.zeros((3, 3), dtype=np.uint8)
+river_one[1, 2] = 1
+river_cost_one = route_cost(
+    (1, 1),
+    (1, 2),
+    synthetic_height,
+    synthetic_slope,
+    river_one,
+    synthetic_vegetation,
+    analysis,
+    config,
+)
+assert np.isclose(river_cost_one, base_cost * 5.0)
 
 sites = select_sites(
     heightmap,
@@ -66,7 +98,30 @@ sites = select_sites(
     config,
     SettlementConfig(),
 )
-assert len(sites) <= 4
+assert len(sites) == 4
+genetic_sites = select_sites_genetic(
+    heightmap,
+    maps["slope_map"],
+    maps["buildability_map"],
+    config,
+    SettlementConfig(),
+)
+assert len(genetic_sites) == 4
+pairwise_routes, pairwise_map = plan_pairwise_routes(
+    genetic_sites,
+    heightmap,
+    maps["slope_map"],
+    maps["rivers_map"],
+    maps["vegetation_map"],
+    analysis,
+    config,
+)
+assert len(pairwise_routes) <= 6
+assert pairwise_map.shape == heightmap.shape
+assert len(genetic_sites) == len({(site["row"], site["col"]) for site in genetic_sites})
+for site in sites + genetic_sites:
+    assert heightmap[site["row"], site["col"]] >= analysis.water_level
+    assert maps["rivers_map"][site["row"], site["col"]] == 0
 
 print(f"route length: {len(path)} cells")
 print(f"route cost: {cost:.2f}")

@@ -11,8 +11,8 @@ from terrain.config import TerrainConfig
 from terrain.export import export_terrain
 from terrain.generator import generate_heightmap
 from terrain.hydrology import generate_rivers
-from terrain.routing import plan_nearest_neighbour_routes
-from terrain.suitability import SettlementConfig, select_sites
+from terrain.routing import plan_nearest_neighbour_routes, plan_pairwise_routes
+from terrain.suitability import SettlementConfig, select_sites, select_sites_genetic
 from terrain.validation import (
     validate_analysis_maps,
     validate_environment_maps,
@@ -36,6 +36,20 @@ def main():
         action="store_true",
         help="select sites and generate A* routes over the environment maps",
     )
+    parser.add_argument(
+        "--city-method",
+        choices=("greedy", "genetic"),
+        default="greedy",
+        help="method used to select settlement locations",
+    )
+    parser.add_argument(
+        "--route-method",
+        choices=("nearest", "pairwise"),
+        default="pairwise",
+        help="method used to connect settlement locations",
+    )
+    parser.add_argument("--large-cities", type=int, default=1)
+    parser.add_argument("--small-cities", type=int, default=3)
     args = parser.parse_args()
 
     config = TerrainConfig.from_json(args.config)
@@ -65,23 +79,51 @@ def main():
                 analysis,
             )
             validate_environment_maps(maps, config)
-        settlements = SettlementConfig()
-        sites = select_sites(
-            heightmap,
-            maps["slope_map"],
-            maps["buildability_map"],
-            config,
-            settlements,
+        settlements = SettlementConfig(
+            large_count=args.large_cities,
+            small_count=args.small_cities,
         )
-        routes, maps["routes_map"] = plan_nearest_neighbour_routes(
-            sites,
-            heightmap,
-            maps["slope_map"],
-            maps["rivers_map"],
-            maps["vegetation_map"],
-            analysis,
-            config,
-        )
+        settlement_buildability = maps["buildability_map"].copy()
+        settlement_buildability[maps["rivers_map"] > 0] = 0.0
+        settlement_buildability[
+            heightmap < analysis.water_level
+        ] = 0.0
+        if args.city_method == "genetic":
+            sites = select_sites_genetic(
+                heightmap,
+                maps["slope_map"],
+                settlement_buildability,
+                config,
+                settlements,
+            )
+        else:
+            sites = select_sites(
+                heightmap,
+                maps["slope_map"],
+                settlement_buildability,
+                config,
+                settlements,
+            )
+        if args.route_method == "nearest":
+            routes, maps["routes_map"] = plan_nearest_neighbour_routes(
+                sites,
+                heightmap,
+                maps["slope_map"],
+                maps["rivers_map"],
+                maps["vegetation_map"],
+                analysis,
+                config,
+            )
+        else:
+            routes, maps["routes_map"] = plan_pairwise_routes(
+                sites,
+                heightmap,
+                maps["slope_map"],
+                maps["rivers_map"],
+                maps["vegetation_map"],
+                analysis,
+                config,
+            )
         validate_environment_maps(maps, config)
         routes_output = {
             "sites": sites,
