@@ -15,6 +15,7 @@ def run_pipeline(
     include_environment,
     include_routes=False,
     city_method="greedy",
+    route_method="pairwise",
 ):
     command = [
         sys.executable,
@@ -30,7 +31,12 @@ def run_pipeline(
         command.append("--environment")
     if include_routes:
         command.append("--routes")
-        command.extend(["--city-method", city_method, "--route-method", "pairwise"])
+        command.extend([
+            "--city-method",
+            city_method,
+            "--route-method",
+            route_method,
+        ])
     subprocess.run(command, check=True, cwd=ROOT)
 
 
@@ -40,14 +46,16 @@ with tempfile.TemporaryDirectory() as temporary_directory:
     config["size"] = 32
     config_path = temporary_directory / "config.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
-    for include_environment, include_routes, city_method in (
-        (False, False, "greedy"),
-        (True, False, "greedy"),
-        (True, True, "greedy"),
-        (True, True, "genetic"),
+    for include_environment, include_routes, city_method, route_method in (
+        (False, False, "greedy", "pairwise"),
+        (True, False, "greedy", "pairwise"),
+        (True, True, "greedy", "pairwise"),
+        (True, True, "genetic", "nearest"),
+        (True, True, "genetic", "pairwise"),
+        (True, True, "genetic", "mst"),
     ):
         output_path = temporary_directory / (
-            f"output-{include_environment}-{include_routes}-{city_method}"
+            f"output-{include_environment}-{include_routes}-{city_method}-{route_method}"
         )
         run_pipeline(
             config_path,
@@ -55,6 +63,7 @@ with tempfile.TemporaryDirectory() as temporary_directory:
             include_environment,
             include_routes,
             city_method,
+            route_method,
         )
         metadata = json.loads((output_path / "terrain.json").read_text(encoding="utf-8"))
 

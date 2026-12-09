@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 from scipy.ndimage import convolve
+from scipy.ndimage import distance_transform_edt
 
 from terrain.config import TerrainConfig
 
@@ -59,6 +60,32 @@ def disc_kernel(radius_samples: int) -> np.ndarray:
     xx, yy = np.meshgrid(axis, axis)
     kernel = (xx**2 + yy**2 <= radius_samples**2).astype(np.float64)
     return kernel / kernel.sum()
+
+
+def weighted_site_buildability(
+    heightmap,
+    slope_map,
+    vegetation_map,
+    rivers_map,
+    buildability,
+    analysis,
+):
+    elevation_score = np.clip(heightmap, 0.0, 1.0)
+    slope_score = 1.0 - np.clip(slope_map / 45.0, 0.0, 1.0)
+    vegetation_score = 1.0 - np.clip(vegetation_map, 0.0, 1.0)
+    water_distance = distance_transform_edt(rivers_map == 0)
+    water_score = np.exp(-water_distance / max(analysis.water_optimal_dist, 1.0))
+
+    score = (
+        analysis.elevation_weight * elevation_score
+        + analysis.slope_weight * slope_score
+        + analysis.vegetation_weight * vegetation_score
+        + analysis.water_weight * water_score
+    )
+    score *= buildability
+    score[heightmap < analysis.water_level] = 0.0
+    score[rivers_map > 0] = 0.0
+    return np.clip(score, 0.0, 1.0).astype(np.float32)
 
 
 def compute_site_suitability(buildability: np.ndarray, config: TerrainConfig, radius: float) -> np.ndarray:

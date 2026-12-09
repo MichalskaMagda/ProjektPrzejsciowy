@@ -36,6 +36,11 @@ class AnalysisConfig:
     water_optimal_dist: float = 8.0
     water_bonus_weight: float = 0.2
     neighborhood_radius: int = 2
+    elevation_weight: float = 0.25
+    slope_weight: float = 0.35
+    vegetation_weight: float = 0.25
+    water_weight: float = 0.15
+    bridge_cost: float = 40.0
 
     def __post_init__(self):
         if not 0.0 <= self.water_level < 1.0:
@@ -48,6 +53,24 @@ class AnalysisConfig:
             raise ValueError("water_bonus_weight must be in [0, 1]")
         if self.neighborhood_radius < 0:
             raise ValueError("neighborhood_radius must be >= 0")
+        for weight in (
+            self.elevation_weight,
+            self.slope_weight,
+            self.vegetation_weight,
+            self.water_weight,
+        ):
+            if not 0.0 <= weight <= 1.0:
+                raise ValueError("city criterion weights must be in [0, 1]")
+        if abs(
+            self.elevation_weight
+            + self.slope_weight
+            + self.vegetation_weight
+            + self.water_weight
+            - 1.0
+        ) > 1e-6:
+            raise ValueError("city criterion weights must sum to 1")
+        if self.bridge_cost < 0:
+            raise ValueError("bridge_cost must be >= 0")
 
     @classmethod
     def from_json(cls, path):

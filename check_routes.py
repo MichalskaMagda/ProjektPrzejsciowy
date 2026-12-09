@@ -5,6 +5,7 @@ from terrain.config import TerrainConfig
 from terrain.generator import generate_heightmap
 from terrain.hydrology import generate_rivers
 from terrain.routing import (
+    plan_mst_routes,
     plan_pairwise_routes,
     plan_route,
     route_cost,
@@ -89,7 +90,28 @@ river_cost_one = route_cost(
     analysis,
     config,
 )
-assert np.isclose(river_cost_one, base_cost * 5.0)
+assert np.isclose(river_cost_one, base_cost + analysis.bridge_cost)
+
+crossing_height = np.full((7, 7), 0.5, dtype=np.float32)
+crossing_slope = np.zeros((7, 7), dtype=np.float32)
+crossing_rivers = np.zeros((7, 7), dtype=np.uint8)
+crossing_rivers[3, 1:6] = 1
+crossing_vegetation = np.zeros((7, 7), dtype=np.float32)
+crossing_path, crossing_cost = plan_route(
+    (3, 0),
+    (3, 6),
+    crossing_height,
+    crossing_slope,
+    crossing_rivers,
+    crossing_vegetation,
+    analysis,
+    config,
+)
+river_cells = sum(
+    1 for row, col in crossing_path
+    if crossing_rivers[row, col] > 0
+)
+assert river_cells <= 2
 
 sites = select_sites(
     heightmap,
@@ -118,6 +140,17 @@ pairwise_routes, pairwise_map = plan_pairwise_routes(
 )
 assert len(pairwise_routes) <= 6
 assert pairwise_map.shape == heightmap.shape
+mst_routes, mst_map = plan_mst_routes(
+    genetic_sites,
+    heightmap,
+    maps["slope_map"],
+    maps["rivers_map"],
+    maps["vegetation_map"],
+    analysis,
+    config,
+)
+assert len(mst_routes) == len(genetic_sites) - 1
+assert mst_map.shape == heightmap.shape
 assert len(genetic_sites) == len({(site["row"], site["col"]) for site in genetic_sites})
 for site in sites + genetic_sites:
     assert heightmap[site["row"], site["col"]] >= analysis.water_level

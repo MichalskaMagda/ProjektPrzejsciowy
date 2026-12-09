@@ -11,8 +11,18 @@ from terrain.config import TerrainConfig
 from terrain.export import export_terrain
 from terrain.generator import generate_heightmap
 from terrain.hydrology import generate_rivers
-from terrain.routing import plan_nearest_neighbour_routes, plan_pairwise_routes
-from terrain.suitability import SettlementConfig, select_sites, select_sites_genetic
+from terrain.routing import (
+    plan_mst_routes,
+    plan_nearest_neighbour_routes,
+    plan_pairwise_routes,
+    summarize_route_cost,
+)
+from terrain.suitability import (
+    SettlementConfig,
+    select_sites,
+    select_sites_genetic,
+    weighted_site_buildability,
+)
 from terrain.validation import (
     validate_analysis_maps,
     validate_environment_maps,
@@ -44,7 +54,7 @@ def main():
     )
     parser.add_argument(
         "--route-method",
-        choices=("nearest", "pairwise"),
+        choices=("nearest", "pairwise", "mst"),
         default="pairwise",
         help="method used to connect settlement locations",
     )
@@ -83,11 +93,14 @@ def main():
             large_count=args.large_cities,
             small_count=args.small_cities,
         )
-        settlement_buildability = maps["buildability_map"].copy()
-        settlement_buildability[maps["rivers_map"] > 0] = 0.0
-        settlement_buildability[
-            heightmap < analysis.water_level
-        ] = 0.0
+        settlement_buildability = weighted_site_buildability(
+            heightmap,
+            maps["slope_map"],
+            maps["vegetation_map"],
+            maps["rivers_map"],
+            maps["buildability_map"],
+            analysis,
+        )
         if args.city_method == "genetic":
             sites = select_sites_genetic(
                 heightmap,
@@ -114,7 +127,7 @@ def main():
                 analysis,
                 config,
             )
-        else:
+        elif args.route_method == "pairwise":
             routes, maps["routes_map"] = plan_pairwise_routes(
                 sites,
                 heightmap,
@@ -124,10 +137,50 @@ def main():
                 analysis,
                 config,
             )
+        else:
+            routes, maps["routes_map"] = plan_mst_routes(
+                sites,
+                heightmap,
+                maps["slope_map"],
+                maps["rivers_map"],
+                maps["vegetation_map"],
+                analysis,
+                config,
+            )
+        for route in routes:
+            economic, ecological = summarize_route_cost(
+                [tuple(cell) for cell in route["path"]],
+                heightmap,
+                maps["slope_map"],
+                maps["rivers_map"],
+                maps["vegetation_map"],
+                analysis,
+                config,
+            )
+            route["economic_cost"] = economic
+            route["ecological_cost"] = ecological
+            river_runs = 0
+            in_river = False
+            for row, col in route["path"]:
+                is_river = maps["rivers_map"][row, col] > 0
+                if is_river and not in_river:
+                    river_runs += 1
+                    in_river = True
+                elif not is_river:
+                    in_river = False
+            route["river_crossings"] = river_runs
         validate_environment_maps(maps, config)
         routes_output = {
+            "city_method": args.city_method,
+            "route_method": args.route_method,
             "sites": sites,
             "routes": routes,
+            "total_economic_cost": sum(
+                route["economic_cost"] for route in routes
+            ),
+            "total_ecological_cost": sum(
+                route["ecological_cost"] for route in routes
+            ),
         }
         output_path = Path(args.output)
         output_path.mkdir(parents=True, exist_ok=True)

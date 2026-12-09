@@ -5,5 +5,10 @@
   "steep_max_slope": 30.0,
   "water_optimal_dist": 8.0,
   "water_bonus_weight": 0.2,
-  "neighborhood_radius": 2
+  "neighborhood_radius": 2,
+  "elevation_weight": 0.25,
+  "slope_weight": 0.35,
+  "vegetation_weight": 0.25,
+  "water_weight": 0.15,
+  "bridge_cost": 40.0
 }
