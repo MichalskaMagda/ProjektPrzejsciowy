@@ -1,0 +1,108 @@
+{
+  "format_version": 2,
+  "resolution": 256,
+  "world": {
+    "size": 1000.0,
+    "height_scale": 100.0,
+    "sample_spacing": 3.9215686274509802,
+    "units": "world units"
+  },
+  "seed": 12345,
+  "generator": "fbm_base_with_ridged_mountain_mask",
+  "config": {
+    "size": 256,
+    "seed": 12345,
+    "scale": 70.0,
+    "octaves": 5,
+    "persistence": 0.5,
+    "lacunarity": 2.0,
+    "world_size": 1000.0,
+    "height_scale": 100.0,
+    "base_amplitude": 0.3,
+    "mountain_coverage": 0.35,
+    "mountain_height": 0.5,
+    "mountain_scale": 80.0,
+    "mask_scale": 160.0,
+    "mask_softness": 0.08
+  },
+  "analysis": {
+    "water_level": 0.05,
+    "flat_max_slope": 5.0,
+    "gentle_max_slope": 15.0,
+    "steep_max_slope": 30.0
+  },
+  "terrain_classes": {
+    "0": "water",
+    "1": "flat",
+    "2": "gentle",
+    "3": "steep",
+    "4": "cliff"
+  },
+  "coordinate_system": {
+    "array_index": "heightmap[row, col]",
+    "x": "col * sample_spacing",
+    "y": "row * sample_spacing",
+    "height": "heightmap value * height_scale",
+    "origin": "sample [0, 0] (top-left of the image) is at x=0, y=0",
+    "godot_mapping": {
+      "x": "x",
+      "y": "height",
+      "z": "y"
+    }
+  },
+  "files": {
+    "heightmap.npy": {
+      "dtype": "float32",
+      "shape": [
+        256,
+        256
+      ],
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "description": "height as a fraction of height_scale (absolute, not min-max normalized); source of truth"
+    },
+    "heightmap.png": {
+      "dtype": "uint8",
+      "shape": [
+        256,
+        256
+      ],
+      "description": "8-bit preview of heightmap.npy (value = round(h * 255))"
+    },
+    "slope_map.npy": {
+      "dtype": "float32",
+      "shape": [
+        256,
+        256
+      ],
+      "unit": "degrees",
+      "value_range": [
+        0.0,
+        90.0
+      ],
+      "description": "slope angle computed in world units"
+    },
+    "terrain_type_map.npy": {
+      "dtype": "uint8",
+      "shape": [
+        256,
+        256
+      ],
+      "description": "terrain class id per sample, see terrain_classes"
+    },
+    "buildability_map.npy": {
+      "dtype": "float32",
+      "shape": [
+        256,
+        256
+      ],
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "description": "1 = ideal for building, 0 = not buildable; water is 0"
+    }
+  }
+}
