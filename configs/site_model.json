@@ -1,0 +1,16 @@
+{
+    "bias": -4.0,
+    "w_buildability": 6.0,
+    "w_slope": -2.0,
+    "w_water": 1.5,
+    "w_growth": 1.5,
+    "w_flood": 1.0,
+    "slope_scale": 15.0,
+    "water_scale": 150.0,
+    "flood_scale": 10.0,
+    "max_water_share": 0.0,
+    "max_unbuildable_share": 0.25,
+    "max_slope": 25.0,
+    "min_flood_margin": 2.0,
+    "min_score": 0.5
+}
