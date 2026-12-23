@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Patch
 
-from terrain.analysis import AnalysisConfig, analyze_terrain
+from terrain.analysis import AnalysisConfig, analyze_terrain, resolve_water_level
 from terrain.config import TerrainConfig
 from terrain.export import export_terrain
 from terrain.generator import generate_heightmap
@@ -66,6 +66,7 @@ def main():
     analysis = AnalysisConfig.from_json(args.analysis)
     heightmap = generate_heightmap(config)
     validate_heightmap(heightmap, config)
+    analysis = resolve_water_level(heightmap, analysis)
     maps = analyze_terrain(heightmap, config, analysis)
     validate_analysis_maps(maps, config)
     if args.environment:
