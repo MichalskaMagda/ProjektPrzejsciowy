@@ -17,7 +17,7 @@ from terrain.site_model import site_score_map
 from terrain.suitability import disc_kernel
 
 METRICS = ("epoch", "cities", "population", "gini", "road_length", "spent", "bridges", "forest_road",
-           "served_share", "access_mean")
+           "served_share", "access_mean", "road_traffic_share")
 
 
 @dataclass(frozen=True)
@@ -122,19 +122,40 @@ class WorldSimulation:
         self._direct_preds.append(pred[0])
         self.version += 1
 
-    def _cached(self, key, compute):
-        if self._cache.get(key, (None,))[0] != self.version:
-            self._cache[key] = (self.version, compute())
+    def _cached(self, key, compute, stamp=None):
+        stamp = (self.version, stamp)
+        if self._cache.get(key, (None,))[0] != stamp:
+            self._cache[key] = (stamp, compute())
         return self._cache[key][1]
 
     def _direct(self):
         return self._cached("direct", lambda: _pair_matrix(np.array(self._direct_rows), self.cities, self.shape))
 
-    def _travel(self):
+    def _travel_search(self):
         def compute():
             graph = with_roads(self.base, self.roads, self.sim.travel_factor)
-            return _pair_matrix(shortest_from(graph, self._cells(), self.shape)[0], self.cities, self.shape)
+            costs, pred = shortest_from(graph, self._cells(), self.shape)
+            return _pair_matrix(costs, self.cities, self.shape), pred
         return self._cached("travel", compute)
+
+    def _travel(self):
+        return self._travel_search()[0]
+
+    def traffic(self):
+        """Gravity demand assigned to the fastest path of every city pair (all-or-nothing), per cell."""
+        return self._cached("traffic", self._assign_traffic, self.epoch)
+
+    def _assign_traffic(self):
+        travel, pred = self._travel_search()
+        demand = _gravity(self.cities, self.spacing, self.sim.gravity_beta)
+        flow = np.zeros(self.shape)
+        cells = self._cells()
+        for i, j in zip(*np.nonzero(np.triu(np.isfinite(travel), 1))):
+            path = path_to(pred[i], cells[i], cells[j], self.shape)
+            if path:
+                rows, cols = np.array(path).T
+                flow[rows, cols] += demand[i, j]
+        return flow
 
     def _build_graph(self):
         return self._cached("build_graph", lambda: with_roads(self.base, self.roads, self.sim.reuse_factor))
@@ -223,6 +244,9 @@ class WorldSimulation:
         self.history.append(self.metrics())
 
     def run(self, snapshot_epochs=()):
+        """snapshot_epochs: iterable of epochs or "all"."""
+        if snapshot_epochs == "all":
+            snapshot_epochs = range(self.sim.epochs + 1)
         snapshots = {0: self.snapshot()} if 0 in snapshot_epochs else {}
         for _ in range(self.sim.epochs):
             self.step()
@@ -231,7 +255,8 @@ class WorldSimulation:
         return self.history, snapshots
 
     def snapshot(self):
-        return {"cities": [dict(c) for c in self.cities], "roads": self.roads.copy()}
+        return {"epoch": self.epoch, "cities": [dict(c) for c in self.cities], "roads": self.roads.copy(),
+                "traffic": self.traffic()}
 
     def metrics(self):
         pop = [c["population"] for c in self.cities]
@@ -249,4 +274,9 @@ class WorldSimulation:
             "forest_road": float(self.maps["vegetation_map"][self.roads].sum() * self.spacing),
             "served_share": float((demand * served).sum() / demand.sum()) if demand.sum() else 1.0,
             "access_mean": float(self._access(travel).mean()),
+            "road_traffic_share": self._road_traffic_share(),
         }
+
+    def _road_traffic_share(self):
+        flow = self.traffic()
+        return float(flow[self.roads].sum() / flow.sum()) if flow.sum() else 0.0

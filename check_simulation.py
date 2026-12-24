@@ -1,4 +1,6 @@
+import tempfile
 import time
+from pathlib import Path
 from dataclasses import replace
 
 import numpy as np
@@ -7,6 +9,7 @@ from terrain.analysis import AnalysisConfig, analyze_terrain
 from terrain.config import TerrainConfig
 from terrain.generator import generate_heightmap
 from terrain.hydrology import generate_rivers
+from terrain.sim_render import render_gif
 from terrain.simulation import METRICS, SimulationConfig, WorldSimulation, gini
 from terrain.site_model import SiteModelConfig, select_sites_model
 from terrain.suitability import SettlementConfig
@@ -56,6 +59,19 @@ for m in history:
 budget = sum(sim_config.budget_rate * h["population"] for h in history[1:])
 assert history[-1]["spent"] <= budget + 1e-6
 assert history[-1]["road_length"] > 0 and history[-1]["served_share"] > history[0]["served_share"]
+
+flow = world.traffic()
+assert flow.min() >= 0 and flow.max() > 0
+assert not (flow > 0)[heightmap < analysis.water_level].any(), "traffic only on land"
+assert all(0.0 <= m["road_traffic_share"] <= 1.0 + 1e-9 for m in history)
+assert history[-1]["road_traffic_share"] > 0.9, history[-1]["road_traffic_share"]
+
+small = WorldSimulation(sites, heightmap, maps, config, analysis, settlements, model, replace(sim_config, epochs=3), 0)
+small_history, snapshots = small.run("all")
+assert sorted(snapshots) == [0, 1, 2, 3]
+with tempfile.TemporaryDirectory() as folder:
+    gif = render_gif(Path(folder) / "sim.gif", snapshots, small_history, heightmap, maps, config)
+    assert gif.stat().st_size > 10_000
 
 _, poor = run(0, replace(sim_config, budget_rate=0.0))
 assert poor[-1]["road_length"] == 0 and poor[-1]["spent"] == 0
